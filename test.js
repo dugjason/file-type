@@ -2602,6 +2602,13 @@ test('should detect MPEG frame which is out of sync with the mpegOffsetTolerance
 	assert.deepEqual(result, {ext: 'mp3', mime: 'audio/mpeg'}, 'detect an MP3 which 1 byte out of sync');
 });
 
+test('PDF detection requires the complete, case-sensitive signature', async () => {
+	assert.deepEqual(await fileTypeFromBuffer(Buffer.from('%PDF')), {ext: 'pdf', mime: 'application/pdf'});
+	assert.equal(await fileTypeFromBuffer(Buffer.from('%PD')), undefined);
+	assert.equal(await fileTypeFromBuffer(Buffer.from('%PDf')), undefined);
+	assert.equal(await fileTypeFromBuffer(Buffer.from('X%PDF')), undefined);
+});
+
 test('should not detect UTF-16 LE text as MPEG audio', async () => {
 	assert.equal(await fileTypeFromBuffer(new Uint8Array([0xFF, 0xFE])), undefined, 'a lone UTF-16 LE BOM');
 	assert.equal(await fileTypeFromBuffer(new Uint8Array([0xFF, 0xFE, 0x74, 0x00, 0x65, 0x00, 0x78, 0x00, 0x74, 0x00])), undefined, 'UTF-16 LE text with a BOM');
