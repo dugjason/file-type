@@ -530,6 +530,35 @@ test('.fileTypeStream() method - sampleSize option', async () => {
 	assert.equal(stream.fileType.mime, 'video/ogg');
 });
 
+for (const {sampleSize, chunks, expected} of [
+	{sampleSize: 3, chunks: [2, 64 * 1024], expected: undefined},
+	{sampleSize: 4, chunks: [2, 2, 64 * 1024], expected: {ext: 'pdf', mime: 'application/pdf'}},
+]) {
+	test(`.fileTypeStream() only copies the ${sampleSize}-byte sample when a PDF spans chunks`, async t => {
+		const bytes = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(64 * 1024)]);
+		const parser = new FileTypeParser();
+		const detect = t.mock.method(parser, 'fromBuffer');
+		const {stream} = createPatternWebStream(bytes, chunks);
+		const result = await parser.toDetectionStream(stream, {sampleSize});
+
+		t.assert.deepStrictEqual(result.fileType, expected);
+		t.assert.deepStrictEqual(await getStreamAsUint8Array(result), new Uint8Array(bytes));
+		const [sample] = detect.mock.calls[0].arguments;
+		t.assert.strictEqual(sample.buffer.byteLength, sampleSize);
+	});
+}
+
+test('.fileTypeStream() rejects non-byte chunks when assembling a sample', async () => {
+	const stream = new ReadableStream({
+		start(controller) {
+			controller.enqueue([0x25, 0x50]);
+			controller.enqueue(new Uint8Array([0x44, 0x46]));
+			controller.close();
+		},
+	});
+	await assert.rejects(fileTypeStream(stream), TypeError);
+});
+
 test('.fileTypeStream() only detects ISO 9660 once sampleSize reaches its Volume Descriptor Set', async () => {
 	const buffer = fs.readFileSync(path.join(__dirname, 'fixture', 'fixture.iso'));
 
