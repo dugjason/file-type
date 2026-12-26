@@ -437,12 +437,24 @@ export class FileTypeParser {
 	}
 
 	checkString(header, options) {
-		return this.check(stringToBytes(header, options?.encoding), options);
+		if (options?.encoding || options?.mask) {
+			return this.check(stringToBytes(header, options.encoding), options);
+		}
+
+		// Compare ASCII signatures directly so a mismatch does not require encoding the whole string.
+		const offset = options?.offset ?? 0;
+		for (let index = 0; index < header.length; index++) {
+			if (this.buffer[offset + index] !== header.codePointAt(index)) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	// Detections with a high degree of certainty in identifying the correct file type
 	async detectConfident(tokenizer) {
-		this.buffer = new Uint8Array(reasonableDetectionSizeInBytes);
+		this.buffer = new Uint8Array(512); // The TAR header is the largest sample used here.
 
 		// Keep reading until EOF if the file size is unknown.
 		if (tokenizer.fileInfo.size === undefined) {
@@ -1680,7 +1692,7 @@ export class FileTypeParser {
 		}
 
 		// Increase sample size from 256 to 512
-		await tokenizer.peekBuffer(this.buffer, {length: Math.min(512, tokenizer.fileInfo.size), mayBeLess: true});
+		await tokenizer.peekBuffer(this.buffer, {length: Math.min(this.buffer.length, tokenizer.fileInfo.size), mayBeLess: true});
 
 		// Requires a buffer size of 512 bytes
 		if ((this.checkString('ustar', {offset: 257}) && (this.checkString('\0', {offset: 262}) || this.checkString(' ', {offset: 262})))

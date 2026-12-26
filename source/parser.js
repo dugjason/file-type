@@ -28,22 +28,15 @@ export async function safeReadBuffer(tokenizer, buffer, options, {maximumLength 
 	});
 }
 
-export function checkBytes(buffer, headers, options) {
-	options = {
-		offset: 0,
-		...options,
-	};
-
-	for (const [index, header] of headers.entries()) {
-		// If a bitmask is set
-		if (options.mask) {
-			// If header doesn't equal `buf` with bits masked off
-			if (header !== (options.mask[index] & buffer[index + options.offset])) {
-				return false;
-			}
-		} else if (header !== buffer[index + options.offset]) {
+export function checkBytes(buffer, headers, {offset = 0, mask} = {}) {
+	let index = 0;
+	for (const header of headers) {
+		const byte = buffer[offset + index];
+		if (header !== (mask ? byte & mask[index] : byte)) {
 			return false;
 		}
+
+		index++;
 	}
 
 	return true;
