@@ -5,7 +5,7 @@ Primary entry point, Node.js specific entry point is index.js
 import * as Token from 'token-types';
 import * as strtok3 from 'strtok3/core';
 import {GzipHandler} from '@tokenizer/inflate';
-import {concatUint8Arrays} from 'uint8array-extras';
+import {assertUint8Array} from 'uint8array-extras';
 import {
 	stringToBytes,
 	tarHeaderChecksumMatches,
@@ -43,6 +43,29 @@ export function normalizeSampleSize(sampleSize) {
 	}
 
 	return Math.max(1, Math.trunc(sampleSize));
+}
+
+function getStreamSample(chunks, length) {
+	if (chunks.length === 1) {
+		return chunks[0].subarray(0, length);
+	}
+
+	// Keep the original chunks for replay, including any bytes read past the sample.
+	const sample = new Uint8Array(length);
+	let offset = 0;
+	for (const chunk of chunks) {
+		assertUint8Array(chunk);
+		const remaining = length - offset;
+		if (remaining === 0) {
+			break;
+		}
+
+		const part = chunk.length > remaining ? chunk.subarray(0, remaining) : chunk;
+		sample.set(part, offset);
+		offset += part.length;
+	}
+
+	return sample;
 }
 
 function normalizeMpegOffsetTolerance(mpegOffsetTolerance) {
@@ -325,9 +348,9 @@ export class FileTypeParser {
 		}
 
 		if (totalSize > 0) {
-			const sample = chunks.length === 1 ? chunks[0] : concatUint8Arrays(chunks);
+			const sample = getStreamSample(chunks, Math.min(totalSize, sampleSize));
 			try {
-				detectedFileType = await this.fromBuffer(sample.subarray(0, sampleSize));
+				detectedFileType = await this.fromBuffer(sample);
 			} catch (error) {
 				if (!(error instanceof strtok3.EndOfStreamError)) {
 					throw error;
